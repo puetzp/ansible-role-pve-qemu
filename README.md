@@ -24,7 +24,7 @@ This role runs Ansible tasks on two types of nodes:
 - the deployment server (`localhost`) that initiates the play and creates the disk image locally
 - one or more Proxmox VE nodes, to which the tasks of creating VMs and mounting the disk images are delegated
 
-The following steps are necessary to enable the deployment server to build raw disk images.
+The following steps are necessary to enable the deployment server to build raw disk images and instruct Proxmox VE nodes to create the corresponding VMs.
 
 Preparation
 -----------
@@ -155,3 +155,14 @@ No TOFU warning should appear when connecting to a new VM:
 ```sh
 ssh ansible@192.168.2.101
 ```
+
+Benefits of locally-built disk images
+-------------------------------------
+
+As mentioned in the introduction the pattern of building a host-specific disk image from scratch on a deployment server provides some neat benefits regarding key distribution:
+
+Since the deployment server runs scripts inside the chroot that is later converted to a disk image, it is possible to extract SSH host keys and add them to the global `known_hosts` file at `/etc/ssh/ssh_known_hosts`. When other Ansible plays that configure the new VMs are executed from the same server, the TOFU ("trust on first use") problem can be avoided and `ssh` does not need to ask the user to examine the SSH host key fingerprint.
+
+Since the disk images are transferred over a secure channel to the Proxmox VE node that hosts the new VM, the SSH host key material does not need to be regenerated.
+
+This approach could also be used to e.g. configure a WireGuard interface inside the disk image, extract the public key and configure the new host as a peer of the deployment server, before the disk image is transferred to Proxmox VE and started in a new VM. Thus the deployment server and the new VM are configured as WireGuard peers right from the first boot.
