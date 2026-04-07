@@ -1,7 +1,7 @@
 ansible-role-pve-qemu
 =====================
 
-> This role adapts the disk image and VM deployment from [ansible-role-local-vm](https://github.com/puetzp/ansible-role-local-vm) to Proxmox VE.
+> This role adapts the disk image and VM deployment from [ansible-role-local-vm](https://github.com/puetzp/ansible-role-local-vm) to Proxmox VE. The setup described in here is also quite opinionated and it is recommended to clone/fork it and adjust it to your needs if you are interested in trying it out.
 
 This [Ansible](https://docs.ansible.com/) role uses [FAI](https://fai-project.org/fai-guide/) to build raw disk images and create QEMU virtual machines (VM) on the Proxmox Virtual Environment (Proxmox VE) platform. VMs created by this role feature a fresh Debian 13 (`trixie`) operating system, installed from scratch by FAI.
 
