@@ -1,0 +1,86 @@
+---
+- name: Create VM
+  block:
+    - name: Create host-specific var file
+      ansible.builtin.template:
+        src: var.j2
+        dest: "{{ role_path }}/fai/class/{{ fqdn }}.var"
+        mode: '0644'
+
+    - name: Build compressed disk image
+      ansible.builtin.command:
+        cmd: "fai-diskimage -s {{ role_path }}/fai -v -u {{ hostname }} -S10G -cDEFAULT,TRIXIE64,{{ fqdn }},LAST {{ fqdn }}.raw.zst"
+        chdir: /tmp
+      become: true
+
+    - name: Delete host-specific var file
+      ansible.builtin.file:
+        path: "{{ role_path }}/fai/class/{{ fqdn }}.var"
+        state: absent
+
+    - name: Transfer disk image
+      ansible.builtin.copy:
+        src: "/tmp/{{ fqdn }}.raw.zst"
+        dest: /var/tmp
+        owner: root
+        group: root
+        mode: 0600
+      delegate_to: "{{ config.node }}"
+      remote_user: root
+
+    - name: Delete raw and compressed disk image
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - "/tmp/{{ fqdn }}.raw"
+        - "/tmp/{{ fqdn }}.raw.zst"
+
+    - name: Decompress disk image
+      ansible.builtin.command:
+        cmd: "zstd -d -f --rm -q -o /var/tmp/{{ fqdn }}.raw /var/tmp/{{ fqdn }}.raw.zst"
+      delegate_to: "{{ config.node }}"
+      remote_user: root
+
+    - name: Get next free VM ID
+      ansible.builtin.command:
+        cmd: pvesh get /cluster/nextid
+      delegate_to: "{{ config.node }}"
+      remote_user: root
+      register: _id
+
+    - name: Set VM ID
+      ansible.builtin.set_fact:
+        vmid: "{{ config.vmid | default(_id.stdout) }}"
+
+    - name: Create VM
+      ansible.builtin.command:
+        cmd: "pvesh create /nodes/{{ config.node | split('.') | first }}/qemu --vmid {{ vmid }} --agent enabled=1 --bios ovmf --cores {{ config.cpu }} --cpu host --machine type=q35 --memory {{ config.memory }} --name {{ fqdn }} --net0 model=virtio,bridge=vmbr0 --ostype l26 --scsihw virtio-scsi-single --boot order=scsi0"
+      delegate_to: "{{ config.node }}"
+      remote_user: root
+
+    - name: Import disk image
+      ansible.builtin.command:
+        cmd: "qm importdisk {{ vmid }} /var/tmp/{{ fqdn }}.raw {{ config.storage }}"
+      delegate_to: "{{ config.node }}"
+      remote_user: root
+
+    - name: Delete disk image
+      ansible.builtin.file:
+        path: "/var/tmp/{{ fqdn }}.raw"
+        state: absent
+      delegate_to: "{{ config.node }}"
+      remote_user: root
+
+    - name: Mount disk
+      ansible.builtin.command:
+        cmd: "qm set {{ vmid }} --scsi0 {{ config.storage }}:vm-{{ vmid }}-disk-0,iothread=1,discard=on"
+      delegate_to: "{{ config.node }}"
+      remote_user: root
+
+    - name: Start VM
+      ansible.builtin.command:
+        cmd: "qm start {{ vmid }}"
+      delegate_to: "{{ config.node }}"
+      remote_user: root
+

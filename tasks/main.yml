@@ -1,0 +1,18 @@
+---
+- name: Fetch data of existing VMs
+  ansible.builtin.command:
+    cmd: pvesh get /cluster/resources --type vm --output-format json
+  delegate_to: "{{ virtual_machines | dict2items | map(attribute='value.node') | first }}" 
+  remote_user: root
+  register: _output
+
+- name: Create VM if it does not exist
+  include_tasks: deploy.yml
+  loop: "{{ virtual_machines | dict2items }}"
+  when: fqdn not in vm_names
+  vars:
+    hostname: "{{ item.key }}"
+    config: "{{ item.value }}"
+    fqdn: "{{ hostname ~ '.' ~ domain }}"
+    vm_names: "{{ _output.stdout | from_json | map(attribute='name') | list }}"
+
